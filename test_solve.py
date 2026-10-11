@@ -1,6 +1,4 @@
 # SPDX-FileCopyrightText: 2026 open-energy-transition/gpu-benchmark contributors
-# SPDX-FileCopyrightText: 2026 open-energy-transition/gpu-benchmark contributors
-#
 # SPDX-License-Identifier: MIT
 
 import logging
@@ -18,16 +16,12 @@ from extras import dispatch_fn, redispatch_fn
 
 SMALL_N = 0.01
 TIMELIMIT = 1800
+
+# Cutoffs for very small and very large values, to help with scaling
+EPS = 1e-5
+CAP = 1e8
+
 SOLVER_OPTIONS: dict[str, dict[str, Any]] = {
-    "cuopt": {
-        # method 1 = PDLP, to compare like-for-like with cupdlpx
-        # (linopy's default is 3 = Barrier).
-        "method": 1,
-        "relative_primal_tolerance": 1e-6,
-        "relative_dual_tolerance": 1e-6,
-        "relative_gap_tolerance": 1e-5,
-        "time_limit": TIMELIMIT,
-    },
     "cupdlpx": {
         "io_api": "direct",
         "OptimalityTol": 1e-5,
@@ -46,6 +40,7 @@ SOLVER_OPTIONS: dict[str, dict[str, Any]] = {
         "PreDual": 0,
         "TimeLimit": TIMELIMIT,
         "GURO_PAR_BARDENSETHRESH": 200,
+        "DualReductions": 0,
     },
     "highs": {
         "solver": "hipo",
@@ -109,6 +104,29 @@ def optimize(
         n.storage_units.marginal_cost_storage = SMALL_N / 10
         n.storage_units.spill_cost = SMALL_N
         n.stores.marginal_cost_storage = SMALL_N / 10
+    if scale:
+        for c in (n.generators, n.links, n.stores, n.storage_units):
+            for col in ("p_min_pu", "p_max_pu"):
+                if col in c.columns:
+                    c[col] = c[col].where(c[col].abs() > EPS / 100, 0)
+        for c in (n.generators, n.links, n.lines, n.stores, n.storage_units):
+            for col in ("p_nom", "s_nom", "e_nom"):
+                if col in c.columns:
+                    c[col] = c[col].where(c[col].abs() > EPS, 0)
+                    c[col] = c[col].where(c[col].abs() < CAP, CAP)
+
+        n.generators_t.p_max_pu = n.generators_t.p_max_pu.where(
+            lambda x: x.abs() > EPS / 100, 0
+        )
+        n.links_t.p_max_pu = n.links_t.p_max_pu.where(lambda x: x.abs() > EPS / 100, 0)
+        n.storage_units_t.p_max_pu = n.storage_units_t.p_max_pu.where(
+            lambda x: x.abs() > EPS / 100, 0
+        )
+
+        for c in ("Generator", "Link", "StorageUnit"):
+            p_max = n.get_switchable_as_dense(c, "p_max_pu")
+            p_min = n.get_switchable_as_dense(c, "p_min_pu")
+            n.c[c].dynamic.p_min_pu = p_min.clip(upper=p_max)
 
     ts = time()
     n.optimize(
