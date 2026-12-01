@@ -5,6 +5,7 @@ Benchmarking GPU- and CPU-based linear programming solvers on [PyPSA](https://py
 The aim is to compare wall-clock solve time and solution quality for the same network across:
 
 - **[cuPDLPx](https://github.com/MIT-Lu-Lab/cuPDLPx)** — a GPU-accelerated first-order (PDLP) solver.
+- **[cuOpt](https://github.com/NVIDIA/cuopt)** — NVIDIA's GPU solver, run with its PDLP method.
 - **[Gurobi](https://www.gurobi.com)** — barrier method, crossover disabled.
 - **[HiGHS](https://highs.dev)** — the `hipo` interior point solver, crossover disabled.
 
@@ -32,11 +33,12 @@ Dependencies are managed with [pixi](https://pixi.sh):
 
 ```bash
 pixi install -e cpu       # Gurobi + HiGHS (linux-64, osx-arm64)
-pixi install -e gpu       # CUDA toolchain and cuPDLPx (linux-64 only)
+pixi install -e cupdlpx   # cuPDLPx from conda-forge (linux-64 only)
+pixi install -e cuopt     # cuOpt (linux-64 only)
 pixi install -e analyse   # Jupyter + plotly for the analysis notebook
 ```
 
-Gurobi requires a valid licence; cuPDLPx requires an NVIDIA GPU and is only built for `linux-64`.
+Gurobi requires a valid licence; cuPDLPx and cuOpt require an NVIDIA GPU and are only available for `linux-64`.
 
 ## Running a benchmark
 
@@ -49,7 +51,7 @@ pixi run -e cpu python test_solve.py gurobi models/<my-model>.nc \
 
 Arguments:
 
-- `SOLVER_NAME` — one of `cupdlpx`, `gurobi`, `highs`.
+- `SOLVER_NAME` — one of `cuopt`, `cupdlpx`, `gurobi`, `highs`.
 - `MODEL_PATH` — path to a PyPSA network file.
 
 Options:
@@ -60,6 +62,7 @@ Options:
 | `--segment N` | Temporally segment the network to `N` segments before solving. |
 | `--condition_dispatch` | Give zero-cost generators, links, storage units, and stores a small marginal cost. |
 | `--condition_storage` | Give storage a small state-of-charge and spill cost. |
+| `--scale` | Clip tiny and huge values in the network data and apply PyPSA's [numerical scaling](https://docs.pypsa.org/latest/user-guide/optimization/numerical-scaling/) (`BUS_SCALING`, `GLOBAL_CONSTRAINT_SCALING`, `OBJECTIVE_SCALING` in [test_solve.py](test_solve.py)). HiGHS runs drop `user_bound_scale` when scaling. |
 | `--dump_mps` | Also write the model out in MPS format. |
 | `--log_dir` / `--output_dir` | Override the default `logs/` and `results/` directories. |
 
@@ -72,12 +75,17 @@ All solvers are given a 1800 s time limit (`TIMELIMIT` in [test_solve.py](test_s
 
 [submit-cpu.sh](submit-cpu.sh) and [submit-gpu.sh](submit-gpu.sh) are Slurm array jobs that sweep the
 conditioning options for each solver.
-They expect the repository to live at `/scratch/htc/$USER/gpu-benchmark` (CPU) and `/scratch/gcp1/$USER/gpu-benchmark` (GPU); adjust the `cd` target and the `--partition` if yours differs.
+Both expect the repository to live at `/scratch/htc/$USER/gpu-benchmark`; adjust the `cd` target and the `--partition` if yours differs.
+[submit-gpu.sh](submit-gpu.sh) runs each GPU solver in its own pixi environment on one A100 GPU, 40 GB or 80 GB (`--partition=gpu --gres=gpu:1 --constraint=A100`, see the [ZIB partition docs](https://docs.pages.zib.de/z3/documentation/resources/#partitions)).
 
 ```bash
-sbatch submit-cpu.sh
+sbatch submit-cpu.sh gurobi                  # one task at a time: only one Gurobi licence can be in use at once
+sbatch --array=0-11 submit-cpu.sh highs      # HiGHS needs no licence, so its tasks run in parallel
 sbatch submit-gpu.sh
 ```
+
+All job names start with `gpu_benchmark` (`gpu_benchmark-cpu`, `gpu_benchmark-gpu`), so filtering `sacct` output on that prefix lists the compute used by this project, e.g. `sacct -X -S 2026-11-01 --format=JobName%30,ElapsedRaw,AllocTRES%60 | grep gpu_benchmark`.
+Give ad-hoc jobs the same prefix, e.g. `sbatch -J gpu_benchmark-adhoc ...`.
 
 The `sync` environment wraps rsync for moving code to and results back from the cluster:
 
@@ -87,10 +95,6 @@ pixi run -e sync sync-receive '/scratch/htc/$USER/gpu-benchmark/results/*'
 ```
 
 `exclude-send.txt` and `exclude-receive.txt` control what each direction transfers — notably, models and results are not synced by default.
-
->[!WARNING]
->On ZIB, the GCP nodes do not recognise the `htc` scratch directory.
->The `gcp` directory is significantly slower for IO so you should sync-send to both `gcp1` and `htc` and then sbatch from each of those separately for GPU and CPU tests, respectively.
 
 ## Development
 

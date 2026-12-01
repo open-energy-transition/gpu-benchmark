@@ -11,6 +11,16 @@ import pypsa
 logger = logging.getLogger(__name__)
 
 
+def bus_scaling(n: pypsa.Network) -> float:
+    """Return the `Bus.scaling` factor shared by all buses, for rows PyPSA does not scale."""
+    factors = n.buses.scaling.unique()
+    if len(factors) != 1:
+        raise ValueError(
+            f"Custom constraints need one shared Bus.scaling, got {factors}"
+        )
+    return float(factors[0])
+
+
 def remove_KVL_constraints(n):
     """Add custom extra functionality constraints to remove KVL constraints."""
     n.model.remove_constraints("Kirchhoff-Voltage-Law")
@@ -38,12 +48,14 @@ def limit_annual_nuclear_operation(n):
         sign="<=",
         rhs=max_annual_cf * max_generation,
         name="GlobalConstraint-max_annual_nuclear_operation",
+        scaling=bus_scaling(n),
     )
     n.model.add_constraints(
         lhs=total_generation,
         sign=">=",
         rhs=min_annual_cf * max_generation,
         name="GlobalConstraint-min_annual_nuclear_operation",
+        scaling=bus_scaling(n),
     )
 
 

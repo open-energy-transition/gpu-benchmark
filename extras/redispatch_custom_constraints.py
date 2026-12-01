@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 import pypsa
-from dispatch_custom_constraints import remove_KVL_constraints
+from dispatch_custom_constraints import bus_scaling, remove_KVL_constraints
 from linopy import merge
 
 logger = logging.getLogger(__name__)
@@ -113,8 +113,12 @@ def set_boundary_constraints(
     assert boundary_scaling_sns.notnull().all(), "Missing monthly scaling factors"
     bounds = etys_capacities.to_xarray() * boundary_scaling_sns.to_xarray()
 
-    n.model.add_constraints(lhs_merged <= bounds, name="etys_boundary_forward")
-    n.model.add_constraints(lhs_merged >= -bounds, name="etys_boundary_backward")
+    n.model.add_constraints(
+        lhs_merged <= bounds, name="etys_boundary_forward", scaling=bus_scaling(n)
+    )
+    n.model.add_constraints(
+        lhs_merged >= -bounds, name="etys_boundary_backward", scaling=bus_scaling(n)
+    )
 
     logger.info(
         f"Added {len(etys_capacities.index)} boundary constraints with explicit 'boundary' dimension"

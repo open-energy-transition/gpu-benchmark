@@ -223,3 +223,4 @@ results/*
 !results/.gitkeep
 logs/*
 !logs/.gitkeep
+analysis/figures/*

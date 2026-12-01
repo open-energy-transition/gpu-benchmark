@@ -5,9 +5,9 @@
 
 [workspace]
 authors = ["Bryn Pickering <17178478+brynpickering@users.noreply.github.com>"]
-channels = ["conda-forge", "gurobi", "conda-forge/label/dev"]
+channels = ["rapidsai", "conda-forge", "gurobi", "conda-forge/label/dev", "nvidia"]
 name = "gpu-benchmark"
-platforms = ["linux-64", "osx-arm64"]
+platforms = ["linux-64", "osx-arm64", { name = "linux-64-cuda", platform = "linux-64", cuda = "13.0" }]
 version = "0.1.0"
 
 [dependencies]
@@ -18,14 +18,18 @@ yaml = ">=0.2.5,<0.3"
 netcdf4 = ">=1.7.4,<2"
 geopandas = ">=1.0"
 
-[feature.gpu.target.linux-64.dependencies]
-cuda-nvcc = ">=13.2.51,<14"
-cuda = ">=13.2.0,<14"
-[feature.gpu.dependencies]
-gcc = ">=15.2.0,<15.3"
-cmake = ">=4.2.3,<5"
-[feature.gpu.target.linux-64.pypi-dependencies]
-cupdlpx = ">=0.2.7, <0.3"
+[pypi-dependencies]
+pypsa = { git = "https://github.com/PyPSA/PyPSA", branch = "master" }
+
+[feature.cupdlpx]
+platforms = ["linux-64-cuda"]
+[feature.cupdlpx.dependencies]
+cupdlpx = ">=0.2.7,<0.3"
+
+[feature.cuopt]
+platforms = ["linux-64-cuda"]
+[feature.cuopt.dependencies]
+cuopt = "*"
 
 [feature.lint.dependencies]
 lefthook = ">=1.13.6,<2"
@@ -44,12 +48,14 @@ highspy = { version = ">=1.13.2.dev0,<14", channel = "conda-forge/label/dev" }
 plotly = ">=6.6.0,<7"
 ipython = ">=9.11.0,<10"
 jupyter = ">=1.1.1,<2"
+python-kaleido = ">=1.5.2,<2"
 
 [environments]
 analyse = ["analyse"]
 lint = { features = ["lint"], no-default-feature = true }
 cpu = ["cpu"]
-gpu = ["gpu"]
+cupdlpx = ["cupdlpx"]
+cuopt = ["cuopt"]
 
 [environments.sync]
 dependencies = { rsync = ">=3.4.2,<4" }
@@ -60,11 +66,8 @@ sync-send = {"cmd" = "rsync -azvh --exclude-from='exclude-send.txt' . z3:{{ dir 
 sync-receive = {"cmd" = "rsync -azvh --exclude-from='exclude-receive.txt' z3:{{ dir }}/ ." , "args" = ["dir"]}
 
 [environments.benchmark]
-features = ["gpu", "cpu"]
+features = ["cupdlpx", "cuopt", "cpu"]
 
 [environments.benchmark.tasks.benchmark]
 cmd = "python test_solve.py {{ model }}"
 args = ["model"]
-
-[pypi-dependencies]
-pypsa = { git = "https://github.com/brynpickering/PyPSA", branch = "scaling-v2" }
