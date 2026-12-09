@@ -181,6 +181,7 @@ def optimize(
     crossover: bool,
     linearized_unit_commitment: bool,
     method: str | None,
+    threads: int | None,
 ) -> tuple[float, str, str]:
     """Optimize a network with the given solver.
 
@@ -197,6 +198,7 @@ def optimize(
         crossover (bool): Whether to run crossover after the barrier or PDLP solve
         linearized_unit_commitment (bool): Whether to relax unit commitment to a linear problem
         method (str | None): Algorithm to use instead of the one in SOLVER_OPTIONS, as named in METHODS
+        threads (int | None): Number of solver threads to use instead of the one in SOLVER_OPTIONS
 
     Returns:
         tuple[float, str, str]: Optimization time (including time to send to and receive from the solver), solver status and termination condition
@@ -252,6 +254,8 @@ def optimize(
     )
     if method:
         solver_options = solver_options | {"method": METHODS[solver_name][method]}
+    if threads:
+        solver_options = solver_options | {"threads": threads}
     if scale:
         solver_options = {
             k: v for k, v in solver_options.items() if k != "user_bound_scale"
@@ -308,6 +312,7 @@ def optimize(
 @click.option("--crossover", is_flag=True, default=False)
 @click.option("--linearized_unit_commitment", is_flag=True, default=False)
 @click.option("--method", type=click.Choice(["auto", "pdlp", "simplex", "barrier"]))
+@click.option("--threads", type=click.IntRange(min=1))
 def main(
     solver_name: str,
     model_path: Path,
@@ -324,6 +329,7 @@ def main(
     crossover: bool,
     linearized_unit_commitment: bool,
     method: str | None,
+    threads: int | None,
 ):
     network = pypsa.Network(model_path)
     if segment is not None:
@@ -339,7 +345,8 @@ def main(
     noisy = "_noisy" if noisy_costs else ""
     crossed = "_crossover" if crossover else ""
     method_suffix = f"_{method}" if method else ""
-    filename = f"{model_path.stem}_{solver_name}{method_suffix}{crossed}{conditioned}{noisy}{segmented}{scaled}.nc"
+    threaded = f"_threads-{threads}" if threads else ""
+    filename = f"{model_path.stem}_{solver_name}{method_suffix}{crossed}{conditioned}{noisy}{segmented}{scaled}{threaded}.nc"
 
     log_path = (log_dir / filename).with_suffix(".log")
     opt_time, status, condition = optimize(
@@ -355,6 +362,7 @@ def main(
         crossover,
         linearized_unit_commitment,
         method,
+        threads,
     )
     solved_with = re.findall(r"Solved with (.+)", log_path.read_text())
     network.meta["benchmark"] = {
@@ -362,6 +370,7 @@ def main(
         "solver": solver_name,
         "crossover": crossover,
         "method": method,
+        "threads": threads,
         "solved_with": solved_with[-1].strip() if solved_with else "not in log",
         "noisy_costs": noisy_costs,
         "runtime": opt_time,
