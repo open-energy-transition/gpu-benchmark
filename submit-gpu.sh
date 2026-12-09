@@ -9,7 +9,7 @@
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
 #SBATCH --array=0-23
-#SBATCH --time=01:00:00
+#SBATCH --time=01:30:00
 #SBATCH --partition=gpu
 #SBATCH --gpus=1
 #SBATCH --constraint=A100
@@ -18,6 +18,7 @@
 #SBATCH -n1
 
 # Network filepath - update this with your actual network file path
+export PATH="${HOME}/.pixi/bin:${PATH}"
 cd "/scratch/htc/${USER}/gpu-benchmark" || { echo "Error: failed to cd to /scratch/htc/${USER}/gpu-benchmark"; exit 1; }
 
 echo "Node: $(hostname), CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-unset}"

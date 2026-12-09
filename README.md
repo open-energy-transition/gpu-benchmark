@@ -87,6 +87,35 @@ sbatch submit-gpu.sh
 All job names start with `gpu_benchmark` (`gpu_benchmark-cpu`, `gpu_benchmark-gpu`), so filtering `sacct` output on that prefix lists the compute used by this project, e.g. `sacct -X -S 2026-11-01 --format=JobName%30,ElapsedRaw,AllocTRES%60 | grep gpu_benchmark`.
 Give ad-hoc jobs the same prefix, e.g. `sbatch -J gpu_benchmark-adhoc ...`.
 
+### OET benchmark models
+
+[submit-benchmark.sh](submit-benchmark.sh) runs every network in `/scratch/htc/oet/pypsa-benchmark-networks` with Gurobi (CPU) and cuOpt (one A40 GPU), with no crossover. Gurobi uses barrier and cuOpt uses PDLP (`--method`). cuOpt's barrier is left out, because it failed with a factorization error on every model tested.
+Each model runs with and without noisy costs (`--noisy_costs`).
+`--noisy_costs` adds a small random value to every cost listed in [noisy_costs.yaml](noisy_costs.yaml): the marginal costs of generators, links, storage units and stores, the cost of stored energy in storage units and stores (`marginal_cost_storage`, sized at about 1% of the smallest marginal cost in the model), the cost of spilling energy from storage units and stores (`spill_cost`), the start-up, shut-down and stand-by costs of generators and links (these apply only to committable assets), and the capital costs of generators, lines, links, storage units and stores.
+Each asset gets one value per cost, added to its static cost and to its time-varying cost where it has one.
+The value takes the sign of the cost, so a negative cost becomes more negative and no cost moves towards zero.
+The noise comes on top of any noise PyPSA-Eur put in the network, and on top of the costs set by `--condition_dispatch` and `--condition_storage`.
+Unit commitment is relaxed to a linear problem (`--linearized_unit_commitment`), because PDLP and barrier cannot solve integer problems.
+Gurobi uses the PyPSA-Eur default tolerances (`BarConvTol` 1e-5, `FeasibilityTol` and `OptimalityTol` 1e-6).
+cuOpt checks the 2-norm of the whole residual vector, not each row, so its tolerances are set to match: no relative part, an absolute part of Gurobi's tolerance × √(number of constraints or variables), and the same relative gap (`match_gurobi_tolerances` in [test_solve.py](test_solve.py)).
+Run it on the login node; it writes the model list to `logs/benchmark/` and submits one array job per solver:
+
+```bash
+bash submit-benchmark.sh                     # all 183 models: 366 Gurobi tasks, 366 cuOpt tasks
+bash submit-benchmark.sh 'pypsa-de-elec-*'   # models that match a glob
+GPU=A100 RUN_NAME=benchmark-a100 bash submit-benchmark.sh '*.nc' cuopt   # cuOpt on A100s, into results/benchmark-a100
+```
+
+Results go to `results/benchmark/`; each network stores its solver settings, runtime and status in `n.meta["benchmark"]`.
+[analysis/compare_benchmark.py](analysis/compare_benchmark.py) compares every cuOpt run against Gurobi on the same model and costs, and writes a chart and a table.
+Runs stopped before optimality, for example by the time limit, are compared using the last solution the solver returned, and the chart draws them as diamonds.
+Dispatch and capacity are compared per country and carrier, because single assets with near-equal costs can swap output between them at no cost to the objective.
+The table also gives the largest difference (`*_max_abs`, MWh and MW) and the share of country-carrier pairs within 1 MWh and 1 kW (`*_within_target`):
+
+```bash
+pixi run -e analyse python analysis/compare_benchmark.py   # analysis/figures/benchmark_comparison.{html,csv}
+```
+
 The `sync` environment wraps rsync for moving code to and results back from the cluster:
 
 ```bash

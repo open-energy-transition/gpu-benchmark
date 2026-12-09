@@ -1,3 +1,14 @@
 .*
 pixi.lock
 __pycache__/
+*.py
+*.sh
+*.md
+*.toml
+*.yml
+/noisy_costs.yaml
+extras/
+analysis/
+LICENSES/
+exclude-*.txt
+LICENSE

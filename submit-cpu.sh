@@ -9,8 +9,9 @@
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --error=logs/%x_%A_%a.err
 #SBATCH --array=0-11%1
-#SBATCH --time=01:00:00
+#SBATCH --time=01:30:00
 #SBATCH --partition=big
+#SBATCH --exclude=htc-cmp[008,010,126,138,302,303,306,312,314]
 #SBATCH --mem=60G
 #SBATCH -n1
 
@@ -25,6 +26,7 @@ case "${SOLVER}" in
     *) echo "Error: unknown solver '${SOLVER}', expected gurobi or highs"; exit 1 ;;
 esac
 
+export PATH="${HOME}/.pixi/bin:${PATH}"
 cd "/scratch/htc/${USER}/gpu-benchmark" || { echo "Error: failed to cd to /scratch/htc/${USER}/gpu-benchmark"; exit 1; }
 
 # Build the full matrix of commands: model x conditioning x scaling.
