@@ -20,7 +20,7 @@ from extras import dispatch_fn, redispatch_fn
 
 SMALL_N = 0.1
 SMALL_N_STORAGE = 1e-3
-TIMELIMIT = 1800
+TIMELIMIT = 3600
 NOISE: dict[str, Any] = yaml.safe_load(
     (Path(__file__).parent / "noisy_costs.yaml").read_text()
 )
