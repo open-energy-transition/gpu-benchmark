@@ -32,6 +32,7 @@ LOG_DIR="logs/${RUN_NAME}"
 BAD_NODES="htc-cmp[008,010,126,138,302,303,306,312,314]"
 MEM_MARGIN="${MEM_MARGIN:-1.25}"
 BENCH_TIME="${BENCH_TIME:-01:30:00}"
+NODELIST="${NODELIST:-}"
 MEM_SLOPES="gurobi-elec=70 gurobi-elec-uc=140 gurobi-sec=510 cuopt-elec=32 cuopt-elec-uc=42 cuopt-sec=90"
 
 variants() {
@@ -80,7 +81,7 @@ if [[ -z "${SLURM_ARRAY_TASK_ID:-}" ]]; then
             LIST="${MODEL_LIST%.txt}-${SOLVER}-${MEM}G.txt"
             N_TASKS=$(( $(wc -l < "${LIST}") * ${#VARIANTS[@]} ))
             case "${SOLVER}" in
-                gurobi) RESOURCES=(--array="0-$(( N_TASKS - 1 ))%1" --dependency=singleton --partition=big --exclude="${BAD_NODES}" --cpus-per-task=8) ;;
+                gurobi) RESOURCES=(--array="0-$(( N_TASKS - 1 ))%1" --dependency=singleton --partition=big --exclude="${BAD_NODES}" ${NODELIST:+--nodelist="${NODELIST}"} --cpus-per-task=8) ;;
                 cuopt) RESOURCES=(--array="0-$(( N_TASKS - 1 ))" --partition=gpu --gpus=1 --constraint="${GPU}" --cpus-per-task=2) ;;
             esac
             echo "${SOLVER}: $(wc -l < "${LIST}") models at ${MEM}G"
