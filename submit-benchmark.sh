@@ -31,6 +31,7 @@ OUTPUT_DIR="results/${RUN_NAME}"
 LOG_DIR="logs/${RUN_NAME}"
 BAD_NODES="htc-cmp[008,010,126,138,302,303,306,312,314]"
 MEM_MARGIN="${MEM_MARGIN:-1.25}"
+BENCH_TIME="${BENCH_TIME:-01:30:00}"
 MEM_SLOPES="gurobi-elec=70 gurobi-elec-uc=140 gurobi-sec=510 cuopt-elec=32 cuopt-elec-uc=42 cuopt-sec=90"
 
 variants() {
@@ -69,7 +70,7 @@ if [[ -z "${SLURM_ARRAY_TASK_ID:-}" ]]; then
     [[ ${N_MODELS} -gt 0 ]] || { echo "Error: no model matches ${GLOBS[*]} in ${MODEL_DIR}"; exit 1; }
     echo "Model list: ${MODEL_LIST} (${N_MODELS} models)"
 
-    COMMON=(--time=01:30:00 -n1 --output="${LOG_DIR}/%x_%A_%a.out" --error="${LOG_DIR}/%x_%A_%a.err")
+    COMMON=(--time="${BENCH_TIME}" -n1 --output="${LOG_DIR}/%x_%A_%a.out" --error="${LOG_DIR}/%x_%A_%a.err")
     for SOLVER in ${2:-gurobi cuopt}; do
         variants "${SOLVER}"
         while read -r MODEL; do
